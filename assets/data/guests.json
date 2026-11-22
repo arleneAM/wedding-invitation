@@ -683,5 +683,15 @@
       "Jobelle Enosario-Dabu"
     ],
     "rsvpSubmitted": false
+  },
+  {
+    "code": "JPA072",
+    "name": "Rochelle Anne Ulep",
+    "allowedSeats": 2,
+    "members": [
+      "Rochelle Anne Ulep",
+      "J.R Sahurda"
+    ],
+    "rsvpSubmitted": false
   }
 ]

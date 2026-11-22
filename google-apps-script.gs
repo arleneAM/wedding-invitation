@@ -420,7 +420,8 @@ var GUEST_SEED = [
   ["JPA068","","Lara Barraza Ramiro","Lara Barraza Ramiro",1],
   ["JPA069","","Bugsy Delos Los Reyes","Bugsy Delos Los Reyes",1],
   ["JPA070","","Regina Garcia-Malang","Regina Garcia-Malang, Kevin Malang",2],
-  ["JPA071","","Jobelle Enosario-Dabu","Jobelle Enosario-Dabu",1]
+  ["JPA071","","Jobelle Enosario-Dabu","Jobelle Enosario-Dabu",1],
+  ["JPA072","","Rochelle Anne Ulep","Rochelle Anne Ulep, J.R Sahurda",2]
 ];
 
 // Run ONCE from the editor (choose "rebuildGuestList", click Run) to (re)write the "Guest List" tab so every
@@ -464,7 +465,8 @@ var NEW_GUESTS = [
   ["JPA068","","Lara Barraza Ramiro","Lara Barraza Ramiro",1],
   ["JPA069","","Bugsy Delos Los Reyes","Bugsy Delos Los Reyes",1],
   ["JPA070","","Regina Garcia-Malang","Regina Garcia-Malang, Kevin Malang",2],
-  ["JPA071","","Jobelle Enosario-Dabu","Jobelle Enosario-Dabu",1]
+  ["JPA071","","Jobelle Enosario-Dabu","Jobelle Enosario-Dabu",1],
+  ["JPA072","","Rochelle Anne Ulep","Rochelle Anne Ulep, J.R Sahurda",2]
 ];
 
 function addNewGuests() {
