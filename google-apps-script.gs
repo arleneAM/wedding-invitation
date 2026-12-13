@@ -685,7 +685,7 @@ function buildPlanSheet(sh) {
     // grey out the empty rows beyond this table's capacity
     sh.setConditionalFormatRules((sh.getConditionalFormatRules() || []).concat([
       SpreadsheetApp.newConditionalFormatRule()
-        .whenFormulaSatisfied('=ROW()-' + r0 + '>Seating!$J$' + setupRow).setBackground('#F4EFF6').setRanges([body]).build()
+        .whenFormulaSatisfied('=ROW()-' + r0 + '>INDIRECT("Seating!J' + setupRow + '")').setBackground('#F4EFF6').setRanges([body]).build()
     ]));
   });
   sh.setTabColor(P.marigoldDeep);
