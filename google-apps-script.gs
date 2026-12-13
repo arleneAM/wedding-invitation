@@ -483,3 +483,226 @@ function addNewGuests() {
   });
   console.log(added.length ? 'Added: ' + added.join(', ') : 'Nothing to add (all codes already exist).');
 }
+
+/* ======================================================================== seating
+   Adds three tabs to this spreadsheet:
+     "Seating"     - one row per guest: edit the NAME and the TABLE # (pick from the dropdown). Table capacities
+                     are editable in the small "Tables" box on the right (columns H-L).
+     "Table Plan"  - a drawing of the room (2 long tables per side + 8 round tables) that fills itself in with the
+                     names from the Seating tab. Nothing to type here.
+     "Floor Plan"  - a picture of the same layout (optional; needs the site to be online).
+   Run ONCE: reload the spreadsheet, open the "Wedding" menu > "Set up seating tabs".
+   (Or in the editor choose "setupSeating" and click Run.) Run "Add new guests to Seating" after adding invitations.
+   It never overwrites table numbers you have already typed. */
+
+var SEATING_SHEET = 'Seating';
+var PLAN_SHEET = 'Table Plan';
+var FLOORPLAN_SHEET = 'Floor Plan';
+var FLOORPLAN_IMAGE = SITE_URL + 'assets/images/seating-plan.png';
+var SEATING_MAX_ROW = 600;
+// no = table number · kind = round / long · cap = default seats · label = shown on the plan
+var TABLES = [
+  { no: 1, kind: 'round', cap: 10, label: 'Table 1' }, { no: 2, kind: 'round', cap: 10, label: 'Table 2' },
+  { no: 3, kind: 'round', cap: 10, label: 'Table 3' }, { no: 4, kind: 'round', cap: 10, label: 'Table 4' },
+  { no: 5, kind: 'round', cap: 10, label: 'Table 5' }, { no: 6, kind: 'round', cap: 10, label: 'Table 6' },
+  { no: 7, kind: 'round', cap: 10, label: 'Table 7' }, { no: 8, kind: 'round', cap: 10, label: 'Table 8' },
+  { no: 9,  kind: 'long', cap: 12, label: 'Long Table 9 (left, outer)' },
+  { no: 10, kind: 'long', cap: 12, label: 'Long Table 10 (left, inner)' },
+  { no: 11, kind: 'long', cap: 12, label: 'Long Table 11 (right, inner)' },
+  { no: 12, kind: 'long', cap: 12, label: 'Long Table 12 (right, outer)' }
+];
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi().createMenu('Wedding')
+      .addItem('Set up seating tabs', 'setupSeating')
+      .addItem('Add new guests to Seating', 'refreshSeatingGuests')
+      .addToUi();
+  } catch (e) { /* not opened from a spreadsheet */ }
+}
+
+function setupSeating() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var seat = ss.getSheetByName(SEATING_SHEET) || ss.insertSheet(SEATING_SHEET);
+  buildSeatingSheet(ss, seat);
+  var plan = ss.getSheetByName(PLAN_SHEET) || ss.insertSheet(PLAN_SHEET);
+  buildPlanSheet(plan);
+  var fp = ss.getSheetByName(FLOORPLAN_SHEET) || ss.insertSheet(FLOORPLAN_SHEET);
+  buildFloorPlanSheet(fp);
+  seat.activate();
+  console.log('Seating tabs are ready.');
+}
+
+function refreshSeatingGuests() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var seat = ss.getSheetByName(SEATING_SHEET);
+  if (!seat) { setupSeating(); return; }
+  var added = addMissingSeatingRows(ss, seat);
+  console.log(added ? 'Added ' + added + ' guest(s) to the Seating tab.' : 'Seating tab is already up to date.');
+}
+
+// Last row that has a guest name in column A (getLastRow would also count the Tables box on the right).
+function lastGuestRow(seat) {
+  var v = seat.getRange(1, 1, SEATING_MAX_ROW, 1).getValues();
+  for (var i = v.length - 1; i >= 0; i--) if (String(v[i][0]).trim() !== '') return i + 1;
+  return 1;
+}
+
+// Appends one row per person for every invitation code that has no rows yet. Existing rows (and any edits) are left alone.
+function addMissingSeatingRows(ss, seat) {
+  var gl = ss.getSheetByName(GUEST_LIST_SHEET);
+  if (!gl) throw new Error('No "Guest List" tab found.');
+  var have = {};
+  var last = lastGuestRow(seat);
+  if (last > 1) seat.getRange(2, 3, last - 1, 1).getValues().forEach(function (r) { var c = String(r[0]).trim(); if (c) have[c] = true; });
+  var rows = [];
+  gl.getDataRange().getValues().slice(1).forEach(function (r) {
+    var code = String(r[GL.CODE - 1]).trim();
+    if (!code || have[code]) return;
+    var side = String(r[1] || '').trim();
+    var main = String(r[GL.MAIN - 1] || '').trim();
+    var members = String(r[3] || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!members.length && main) members = [main];
+    members.forEach(function (m) { rows.push([m, '', code, side]); });
+  });
+  if (!rows.length) return 0;
+  var start = last + 1;
+  seat.getRange(start, 1, rows.length, 4).setValues(rows);
+  var f = [];
+  for (var i = 0; i < rows.length; i++) {
+    var rn = start + i;
+    f.push(['=IFERROR(VLOOKUP(C' + rn + ',\'' + GUEST_LIST_SHEET + '\'!$A:$F,6,FALSE),"")']);
+  }
+  seat.getRange(start, 5, rows.length, 1).setFormulas(f);
+  return rows.length;
+}
+
+function buildSeatingSheet(ss, seat) {
+  var P = PALETTE;
+  var headers = ['Guest Name', 'Table #', 'Invitation Code', 'Side', 'RSVP Status', 'Notes'];
+  seat.getRange(1, 1, 1, headers.length).setValues([headers]);
+  var h = seat.getRange(1, 1, 1, headers.length);
+  h.setFontWeight('bold').setBackground(P.roseDeep).setFontColor('#ffffff').setHorizontalAlignment('center');
+  seat.setFrozenRows(1);
+
+  addMissingSeatingRows(ss, seat);
+
+  // tables box (capacity is editable)
+  var th = [['Table #', 'Type', 'Seat Capacity', 'Seated', 'Open Seats']];
+  seat.getRange(1, 8, 1, 5).setValues(th);
+  seat.getRange(1, 8, 1, 5).setFontWeight('bold').setBackground(P.marigoldDeep).setFontColor('#ffffff').setHorizontalAlignment('center');
+  var existingCaps = seat.getRange(2, 8, TABLES.length, 3).getValues();
+  var tb = [];
+  TABLES.forEach(function (t, i) {
+    var r = i + 2;
+    var capNow = existingCaps[i][2];
+    tb.push([
+      t.no,
+      t.kind === 'round' ? 'Round' : 'Long',
+      capNow !== '' && capNow != null && !isNaN(Number(capNow)) && String(existingCaps[i][0]) === String(t.no) ? capNow : t.cap,
+      '=SUMPRODUCT((($B$2:$B$' + SEATING_MAX_ROW + '&"")=(H' + r + '&""))*1)',
+      '=J' + r + '-K' + r
+    ]);
+  });
+  seat.getRange(2, 8, TABLES.length, 5).setValues(tb.map(function (r) { return r.slice(0, 3).concat(['', '']); }));
+  seat.getRange(2, 11, TABLES.length, 2).setFormulas(tb.map(function (r) { return [r[3], r[4]]; }));
+  seat.getRange(2, 10, TABLES.length, 1).setBackground('#FFF3C9');
+  seat.getRange(2, 8, TABLES.length, 5).setHorizontalAlignment('center').setBorder(true, true, true, true, true, true, '#D8CCDD', SpreadsheetApp.BorderStyle.SOLID);
+  seat.getRange(TABLES.length + 3, 8).setValue('Seat Capacity is editable. "Open Seats" turns red when a table is over capacity.').setFontStyle('italic').setFontColor(P.soft);
+  seat.getRange(TABLES.length + 4, 8).setValue('Rows 2-' + SEATING_MAX_ROW + ' on the left can be used. Add a guest by typing in the next empty row.').setFontStyle('italic').setFontColor(P.soft);
+
+  // dropdown for Table # (the numbers in the Tables box)
+  var rule = SpreadsheetApp.newDataValidation()
+    .requireValueInRange(seat.getRange(2, 8, TABLES.length, 1), true)
+    .setAllowInvalid(false)
+    .setHelpText('Pick a table number (1-' + TABLES.length + ').')
+    .build();
+  seat.getRange(2, 2, SEATING_MAX_ROW - 1, 1).setDataValidation(rule);
+  seat.getRange(2, 2, SEATING_MAX_ROW - 1, 1).setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.roseDeep);
+  seat.getRange(2, 3, SEATING_MAX_ROW - 1, 4).setFontColor(P.soft);
+
+  // highlights: guests without a table, tables over capacity
+  var rules = [];
+  rules.push(SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=AND($A2<>"",$B2="")').setBackground('#FFF3C9').setRanges([seat.getRange(2, 1, SEATING_MAX_ROW - 1, 2)]).build());
+  rules.push(SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=$L2<0').setBackground('#F4B6C2').setFontColor('#8A1C3F').setRanges([seat.getRange(2, 12, TABLES.length, 1)]).build());
+  rules.push(SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=$E2="Declined"').setFontColor('#9a8aa3').setRanges([seat.getRange(2, 1, SEATING_MAX_ROW - 1, 1)]).build());
+  seat.setConditionalFormatRules(rules);
+
+  seat.setColumnWidth(1, 260); seat.setColumnWidth(2, 80); seat.setColumnWidth(3, 120); seat.setColumnWidth(4, 80);
+  seat.setColumnWidth(5, 110); seat.setColumnWidth(6, 220); seat.setColumnWidth(7, 30);
+  seat.setColumnWidth(8, 70); seat.setColumnWidth(9, 70); seat.setColumnWidth(10, 110); seat.setColumnWidth(11, 80); seat.setColumnWidth(12, 100);
+  seat.setTabColor(P.roseDeep);
+}
+
+// "Table Plan": the room drawn with cells. Every name is a formula that reads the Seating tab.
+function buildPlanSheet(sh) {
+  var P = PALETTE;
+  sh.clear();
+  sh.setConditionalFormatRules([]);
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setBackground('#FFFDF8');
+  sh.setHiddenGridlines(true);
+  var colorsRound = ['#F6C9D2', '#FAEBB4', '#D8EDA6', '#B8E5E6', '#CBD3F5', '#E3D6F3', '#F9D6C4', '#F6C9D2'];
+  var colorsLong = ['#CBD3F5', '#E3D6F3', '#E3D6F3', '#CBD3F5'];
+  var COLS = { 9: 1, 10: 2, 1: 4, 2: 5, 3: 6, 4: 7, 5: 4, 6: 5, 7: 6, 8: 7, 11: 9, 12: 10 };   // table no -> sheet column
+  var HEAD = { 1: 4, 2: 4, 3: 4, 4: 4, 5: 19, 6: 19, 7: 19, 8: 19, 9: 4, 10: 4, 11: 4, 12: 4 };    // header row
+  var ROUND_SLOTS = 12, LONG_SLOTS = 27;
+
+  sh.getRange('A1:J1').merge().setValue('TABLE PLAN  ·  Arlene & Juan Paolo  ·  January 8, 2027')
+    .setFontFamily('Georgia').setFontSize(18).setFontStyle('italic').setFontColor(P.roseDeep).setHorizontalAlignment('center');
+  sh.getRange('A2:J2').merge().setValue('Edit guest names and table numbers in the "Seating" tab — this drawing fills in by itself.')
+    .setFontColor(P.soft).setFontStyle('italic').setHorizontalAlignment('center');
+  sh.setRowHeight(1, 38);
+
+  var widths = [175, 175, 26, 175, 175, 175, 175, 26, 175, 175];
+  widths.forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+
+  TABLES.forEach(function (t, idx) {
+    var col = COLS[t.no], r0 = HEAD[t.no];
+    var slots = t.kind === 'round' ? ROUND_SLOTS : LONG_SLOTS;
+    var fill = t.kind === 'round' ? colorsRound[idx] : colorsLong[idx - 8];
+    var setupRow = t.no + 1;
+    var head = sh.getRange(r0, col);
+    head.setFormula('="' + (t.kind === 'round' ? '●  TABLE ' : '▬  LONG TABLE ') + t.no + '  ·  "&Seating!K' + setupRow + '&"/"&Seating!J' + setupRow);
+    head.setBackground(fill).setFontWeight('bold').setFontColor(P.ink).setHorizontalAlignment('center').setVerticalAlignment('middle');
+    sh.setRowHeight(r0, 28);
+    var f = [];
+    for (var k = 1; k <= slots; k++) {
+      f.push(['=IFERROR(INDEX(FILTER(Seating!$A$2:$A$' + SEATING_MAX_ROW + ',(Seating!$B$2:$B$' + SEATING_MAX_ROW + '&"")="' + t.no + '"),' + k + '),"")']);
+    }
+    var body = sh.getRange(r0 + 1, col, slots, 1);
+    body.setFormulas(f);
+    body.setBackground('#FFFFFF').setHorizontalAlignment('center').setFontColor(P.ink);
+    var block = sh.getRange(r0, col, slots + 1, 1);
+    block.setBorder(true, true, true, true, null, null, '#A8730B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+    body.setBorder(null, null, null, null, null, true, '#F0E6D8', SpreadsheetApp.BorderStyle.SOLID);
+    // grey out empty rows beyond the capacity line
+    sh.setConditionalFormatRules((sh.getConditionalFormatRules() || []).concat([
+      SpreadsheetApp.newConditionalFormatRule()
+        .whenFormulaSatisfied('=ROW()-' + r0 + '>Seating!$J$' + setupRow).setBackground('#F4EFF6').setRanges([body]).build()
+    ]));
+  });
+
+  sh.getRange('D3:G3').merge().setValue('ROUND TABLES  1 – 4').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.soft).setFontSize(9);
+  sh.getRange('D18:G18').merge().setValue('ROUND TABLES  5 – 8').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.soft).setFontSize(9);
+  sh.getRange('A3:B3').merge().setValue('LEFT SIDE  ·  LONG TABLES').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.soft).setFontSize(9);
+  sh.getRange('I3:J3').merge().setValue('RIGHT SIDE  ·  LONG TABLES').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.soft).setFontSize(9);
+  sh.setTabColor(P.marigoldDeep);
+  sh.setFrozenRows(2);
+}
+
+function buildFloorPlanSheet(sh) {
+  sh.clear();
+  sh.setHiddenGridlines(true);
+  sh.getRange('A1').setValue('Floor plan — 2 long tables per side, 8 round tables in the middle. Table numbers match the Seating tab.')
+    .setFontStyle('italic').setFontColor(PALETTE.soft);
+  try {
+    var img = sh.insertImage(FLOORPLAN_IMAGE, 1, 3);
+    img.setWidth(1000).setHeight(625);
+  } catch (e) {
+    sh.getRange('A3').setValue('The picture could not be loaded. Open ' + FLOORPLAN_IMAGE + ' in a browser to see/print it.');
+  }
+  sh.setTabColor('#46C3C6');
+}
