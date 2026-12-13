@@ -488,7 +488,7 @@ function addNewGuests() {
    Adds three tabs to this spreadsheet:
      "Seating"     - one row per guest: edit the NAME and the TABLE # (pick from the dropdown). Table capacities
                      are editable in the small "Tables" box on the right (columns H-L).
-     "Table Plan"  - a drawing of the room (2 long tables per side + 8 round tables) that fills itself in with the
+     "Table Plan"  - a drawing of the room (stage, 2 presidential tables + 8 round tables) that fills itself in with the
                      names from the Seating tab. Nothing to type here.
      "Floor Plan"  - a picture of the same layout (optional; needs the site to be online).
    Run ONCE: reload the spreadsheet, open the "Wedding" menu > "Set up seating tabs".
@@ -500,16 +500,12 @@ var PLAN_SHEET = 'Table Plan';
 var FLOORPLAN_SHEET = 'Floor Plan';
 var FLOORPLAN_IMAGE = SITE_URL + 'assets/images/seating-plan.png';
 var SEATING_MAX_ROW = 600;
-// no = table number · kind = round / long · cap = default seats · label = shown on the plan
+// no = table number · kind = round / long · cap = default seats (editable in the Tables box on the Seating tab)
 var TABLES = [
-  { no: 1, kind: 'round', cap: 10, label: 'Table 1' }, { no: 2, kind: 'round', cap: 10, label: 'Table 2' },
-  { no: 3, kind: 'round', cap: 10, label: 'Table 3' }, { no: 4, kind: 'round', cap: 10, label: 'Table 4' },
-  { no: 5, kind: 'round', cap: 10, label: 'Table 5' }, { no: 6, kind: 'round', cap: 10, label: 'Table 6' },
-  { no: 7, kind: 'round', cap: 10, label: 'Table 7' }, { no: 8, kind: 'round', cap: 10, label: 'Table 8' },
-  { no: 9,  kind: 'long', cap: 12, label: 'Long Table 9 (left, outer)' },
-  { no: 10, kind: 'long', cap: 12, label: 'Long Table 10 (left, inner)' },
-  { no: 11, kind: 'long', cap: 12, label: 'Long Table 11 (right, inner)' },
-  { no: 12, kind: 'long', cap: 12, label: 'Long Table 12 (right, outer)' }
+  { no: 1, kind: 'round', cap: 10 }, { no: 2, kind: 'round', cap: 10 }, { no: 3, kind: 'round', cap: 10 }, { no: 4, kind: 'round', cap: 10 },
+  { no: 5, kind: 'round', cap: 10 }, { no: 6, kind: 'round', cap: 10 }, { no: 7, kind: 'round', cap: 10 }, { no: 8, kind: 'round', cap: 10 },
+  { no: 9,  kind: 'long', cap: 12 },   // Presidential Table 1 (left, beside the stage)
+  { no: 10, kind: 'long', cap: 12 }    // Presidential Table 2 (right, beside the stage)
 ];
 
 function onOpen() {
@@ -592,6 +588,7 @@ function buildSeatingSheet(ss, seat) {
   seat.getRange(1, 8, 1, 5).setValues(th);
   seat.getRange(1, 8, 1, 5).setFontWeight('bold').setBackground(P.marigoldDeep).setFontColor('#ffffff').setHorizontalAlignment('center');
   var existingCaps = seat.getRange(2, 8, TABLES.length, 3).getValues();
+  seat.getRange(TABLES.length + 2, 8, 14, 5).clear();   // tidy anything left from an earlier layout
   var tb = [];
   TABLES.forEach(function (t, i) {
     var r = i + 2;
@@ -637,35 +634,43 @@ function buildSeatingSheet(ss, seat) {
   seat.setTabColor(P.roseDeep);
 }
 
-// "Table Plan": the room drawn with cells. Every name is a formula that reads the Seating tab.
+// "Table Plan": the room drawn with cells, laid out like the venue sketch:
+//   stage at the top, a Presidential Table on each side of it, then round tables 1-4 down the left and 5-8 down the right.
+// Every name is a formula that reads the Seating tab.
 function buildPlanSheet(sh) {
   var P = PALETTE;
   sh.clear();
   sh.setConditionalFormatRules([]);
   sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setBackground('#FFFDF8');
   sh.setHiddenGridlines(true);
-  var colorsRound = ['#F6C9D2', '#FAEBB4', '#D8EDA6', '#B8E5E6', '#CBD3F5', '#E3D6F3', '#F9D6C4', '#F6C9D2'];
-  var colorsLong = ['#CBD3F5', '#E3D6F3', '#E3D6F3', '#CBD3F5'];
-  var COLS = { 9: 1, 10: 2, 1: 4, 2: 5, 3: 6, 4: 7, 5: 4, 6: 5, 7: 6, 8: 7, 11: 9, 12: 10 };   // table no -> sheet column
-  var HEAD = { 1: 4, 2: 4, 3: 4, 4: 4, 5: 19, 6: 19, 7: 19, 8: 19, 9: 4, 10: 4, 11: 4, 12: 4 };    // header row
-  var ROUND_SLOTS = 12, LONG_SLOTS = 27;
+  var ROUND_SLOTS = 12, LONG_SLOTS = 14;
+  var LEFT = 1, RIGHT = 3, PRES_ROW = 7, ROUND_ROW = 24, ROUND_STEP = 15;
 
-  sh.getRange('A1:J1').merge().setValue('TABLE PLAN  ·  Arlene & Juan Paolo  ·  January 8, 2027')
+  sh.setColumnWidth(1, 240); sh.setColumnWidth(2, 230); sh.setColumnWidth(3, 240);
+  sh.getRange('A1:C1').merge().setValue('TABLE PLAN  \u00B7  Arlene & Juan Paolo  \u00B7  January 8, 2027')
     .setFontFamily('Georgia').setFontSize(18).setFontStyle('italic').setFontColor(P.roseDeep).setHorizontalAlignment('center');
-  sh.getRange('A2:J2').merge().setValue('Edit guest names and table numbers in the "Seating" tab — this drawing fills in by itself.')
+  sh.getRange('A2:C2').merge().setValue('Edit guest names and table numbers in the "Seating" tab \u2014 this drawing fills in by itself.')
     .setFontColor(P.soft).setFontStyle('italic').setHorizontalAlignment('center');
   sh.setRowHeight(1, 38);
 
-  var widths = [175, 175, 26, 175, 175, 175, 175, 26, 175, 175];
-  widths.forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  // stage
+  sh.getRange('B4:B5').merge().setValue('STAGE').setBackground('#4E5FBF').setFontColor('#ffffff').setFontWeight('bold')
+    .setFontSize(14).setHorizontalAlignment('center').setVerticalAlignment('middle')
+    .setBorder(true, true, true, true, null, null, '#A8730B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
 
-  TABLES.forEach(function (t, idx) {
-    var col = COLS[t.no], r0 = HEAD[t.no];
-    var slots = t.kind === 'round' ? ROUND_SLOTS : LONG_SLOTS;
-    var fill = t.kind === 'round' ? colorsRound[idx] : colorsLong[idx - 8];
+  TABLES.forEach(function (t) {
+    var isRound = t.kind === 'round';
+    var col, r0;
+    if (t.no === 9) { col = LEFT; r0 = PRES_ROW; }
+    else if (t.no === 10) { col = RIGHT; r0 = PRES_ROW; }
+    else if (t.no <= 4) { col = LEFT; r0 = ROUND_ROW + (t.no - 1) * ROUND_STEP; }
+    else { col = RIGHT; r0 = ROUND_ROW + (t.no - 5) * ROUND_STEP; }
+    var slots = isRound ? ROUND_SLOTS : LONG_SLOTS;
+    var fill = isRound ? ROUND_COLORS[t.no - 1] : '#CBD3F5';
     var setupRow = t.no + 1;
     var head = sh.getRange(r0, col);
-    head.setFormula('="' + (t.kind === 'round' ? '●  TABLE ' : '▬  LONG TABLE ') + t.no + '  ·  "&Seating!K' + setupRow + '&"/"&Seating!J' + setupRow);
+    var title = isRound ? '\u25CF  TABLE ' + t.no : '\u25AC  PRESIDENTIAL TABLE ' + (t.no - 8);
+    head.setFormula('="' + title + '  \u00B7  "&Seating!K' + setupRow + '&"/"&Seating!J' + setupRow);
     head.setBackground(fill).setFontWeight('bold').setFontColor(P.ink).setHorizontalAlignment('center').setVerticalAlignment('middle');
     sh.setRowHeight(r0, 28);
     var f = [];
@@ -675,32 +680,27 @@ function buildPlanSheet(sh) {
     var body = sh.getRange(r0 + 1, col, slots, 1);
     body.setFormulas(f);
     body.setBackground('#FFFFFF').setHorizontalAlignment('center').setFontColor(P.ink);
-    var block = sh.getRange(r0, col, slots + 1, 1);
-    block.setBorder(true, true, true, true, null, null, '#A8730B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+    sh.getRange(r0, col, slots + 1, 1).setBorder(true, true, true, true, null, null, '#A8730B', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
     body.setBorder(null, null, null, null, null, true, '#F0E6D8', SpreadsheetApp.BorderStyle.SOLID);
-    // grey out empty rows beyond the capacity line
+    // grey out the empty rows beyond this table's capacity
     sh.setConditionalFormatRules((sh.getConditionalFormatRules() || []).concat([
       SpreadsheetApp.newConditionalFormatRule()
         .whenFormulaSatisfied('=ROW()-' + r0 + '>Seating!$J$' + setupRow).setBackground('#F4EFF6').setRanges([body]).build()
     ]));
   });
-
-  sh.getRange('D3:G3').merge().setValue('ROUND TABLES  1 – 4').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.soft).setFontSize(9);
-  sh.getRange('D18:G18').merge().setValue('ROUND TABLES  5 – 8').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.soft).setFontSize(9);
-  sh.getRange('A3:B3').merge().setValue('LEFT SIDE  ·  LONG TABLES').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.soft).setFontSize(9);
-  sh.getRange('I3:J3').merge().setValue('RIGHT SIDE  ·  LONG TABLES').setHorizontalAlignment('center').setFontWeight('bold').setFontColor(P.soft).setFontSize(9);
   sh.setTabColor(P.marigoldDeep);
   sh.setFrozenRows(2);
 }
+var ROUND_COLORS = ['#F6C9D2', '#FAEBB4', '#D8EDA6', '#B8E5E6', '#CBD3F5', '#E3D6F3', '#F9D6C4', '#F6C9D2'];
 
 function buildFloorPlanSheet(sh) {
   sh.clear();
   sh.setHiddenGridlines(true);
-  sh.getRange('A1').setValue('Floor plan — 2 long tables per side, 8 round tables in the middle. Table numbers match the Seating tab.')
+  sh.getRange('A1').setValue('Floor plan — stage, 2 presidential tables and 8 round tables. Table numbers match the Seating tab.')
     .setFontStyle('italic').setFontColor(PALETTE.soft);
   try {
     var img = sh.insertImage(FLOORPLAN_IMAGE, 1, 3);
-    img.setWidth(1000).setHeight(625);
+    img.setWidth(700).setHeight(1000);
   } catch (e) {
     sh.getRange('A3').setValue('The picture could not be loaded. Open ' + FLOORPLAN_IMAGE + ' in a browser to see/print it.');
   }
